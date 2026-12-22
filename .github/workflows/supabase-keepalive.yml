@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   keepalive:
@@ -35,4 +35,38 @@ jobs:
           if [ "$HTTP_CODE" -ne 200 ]; then
             echo "Heartbeat basarisiz!"
             exit 1
+          fi
+
+      - name: Depo Aktiflik Yenileme Kontrolu
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Aylik Durum Kaydi (60 Gun Kuralini Onler)
+        run: |
+          DAY=$(date -u +%d)
+          SHOULD_COMMIT=0
+          if [ ! -f keepalive-status.txt ]; then
+            SHOULD_COMMIT=1
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            SHOULD_COMMIT=1
+          elif [ "$DAY" = "01" ] || [ "$DAY" = "02" ] || [ "$DAY" = "03" ]; then
+            SHOULD_COMMIT=1
+          fi
+
+          if [ "$SHOULD_COMMIT" -eq 1 ]; then
+            NOW=$(date -u +"%Y-%m-%d %H:%M UTC")
+            printf "Bulut durumu: Aktif\nSon kontrol: %s\n" "$NOW" > keepalive-status.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add keepalive-status.txt
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: aylik bulut keep-alive durumu ($NOW)"
+              git push
+              echo "Durum dosyasi guncellendi."
+            else
+              echo "Degisiklik yok."
+            fi
+          else
+            echo "Aylik yenileme gunu degil (Gun=$DAY), sadece Supabase pingi atildi."
           fi
