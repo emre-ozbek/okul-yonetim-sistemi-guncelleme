@@ -1,0 +1,38 @@
+name: Bulut Veritabani Uyanik Tutma (Keep-Alive)
+
+on:
+  schedule:
+    # Her 3 gunde bir saat 06:17 UTC (09:17 TR) otomatik ping atar
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase Heartbeat Ping
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "Eksik secret tanimi"
+            exit 1
+          fi
+          RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST \
+            "${SUPABASE_URL}/rest/v1/rpc/cloud_heartbeat" \
+            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_PUBLISHABLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "HTTP_CODE=$HTTP_CODE"
+          echo "BODY=$BODY"
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "Heartbeat basarisiz!"
+            exit 1
+          fi
